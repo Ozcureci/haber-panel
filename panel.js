@@ -42,7 +42,7 @@ async function istek(yol, { yontem = "GET", veri, ham } = {}) {
 }
 
 const sade = s => (s || "").toLocaleLowerCase("tr").replace(/ı/g, "i").normalize("NFKD").replace(/[^a-z0-9]/g, "");
-const KOMUT = ["gorsel", "yayinla", "yayinlamanset", "site", "instagram", "sil", "duzelt"];
+const KOMUT = ["gorsel", "yayinla", "yayinlamanset", "site", "instagram", "sil", "duzelt", "yeniden", "vazgec"];
 
 function coz(govde) {
   const [ust, ...kalan] = (govde || "").replace(/\r\n/g, "\n").split("\n---\n");
@@ -221,25 +221,14 @@ function taramaCiz() {
       : [el("p", {}, "Bu bölümde yeni haber yok.")]));
 }
 let secili = null;
-function claudeMetni(h) {
-  const temizB = h.baslik.replace(/[\s"]+/g, " ").trim();
-  return `Manisa İdeal Haber için şu haberi hazırla: "${temizB}"
-
-Kaynaklar:
-${h.kaynak.map(k => k.url).join("\n")}
-
-Kurallar: Kaynakları aç, isim, rakam ve tarihleri doğrula, doğrulayamadığını metne koyma ve bana söyle. Metni kendi cümlelerinle yaz, kaynaktan kopyalama. Başlık en fazla 60, özet en fazla 160 karakter olsun. Hashtag koyma. Olay bugüne ait değilse ya da günü belli değilse uyar.
-
-Önce haberi göster. Sonra altına kod kutusu içinde aynen şu biçimde ver, ben panele yapıştıracağım:
-Başlık: ...
-Kategori: ${h.tur === "Spor" ? "Spor" : "Gündem, Ekonomi, Sağlık, Kültür, Siyaset, Magazin, Teknoloji, Sürdürülebilirlik ya da Spor"}
-Özet: ...
-Etiketler: ...
-Şehir: Manisa (ülke geneliyse bu satırı yazma)
-Foto ara: 2-3 İngilizce kelime (kişi, ziyaret, tören, maç ya da belli bir yer haberiyse bu satırı yazma)
----
-Haber metni (paragraflar arası boş satır, ara başlıklar ## ile)`;
+async function hazirlat(h, d) {
+  d.disabled = true; d.textContent = "Gönderiliyor";
+  try {
+    const i = await istek("/issues", { yontem: "POST", veri: { title: h.baslik.slice(0, 200), body: [`Hazırla: ${h.tur}`, ...h.kaynak.map(k => k.url).filter(guvenli).slice(0, 8)].join("\n") } });
+    gizle(h); secili = null; git("haber/" + i.number, true);
+  } catch (e) { d.disabled = false; d.textContent = "Yeniden dene"; ana.prepend(kotu("Gönderilemedi. " + e.message)); }
 }
+const gizle = h => depo.yaz("gizli", JSON.stringify([h.kaynak[0].url, ...gizli()].slice(0, 300)));
 function oneriAc() {
   const h = secili;
   if (!h) return git("tarama", true);
@@ -248,10 +237,10 @@ function oneriAc() {
     el("h3", {}, h.kaynak.length > 1 ? `${h.kaynak.length} kaynakta var` : "Tek kaynakta var"),
     ...h.kaynak.filter(k => guvenli(k.url)).map(k => el("p", {}, el("a", { href: k.url, target: "_blank", rel: "noopener noreferrer" }, k.ad), el("br"), k.baslik))),
     el("div", { className: "dugmeler" },
-      el("a", { className: "ana dugme", href: "https://claude.ai/new?q=" + encodeURIComponent(claudeMetni(h)), target: "_blank", rel: "noopener noreferrer" }, "Claude'a yazdır"),
-      el("button", { className: "ikinci", onclick: () => git("yeni") }, "Metni yapıştır ya da kendin yaz"),
-      el("button", { className: "tehlike", onclick: () => { depo.yaz("gizli", JSON.stringify([h.kaynak[0].url, ...gizli()].slice(0, 300))); git("tarama", true); } }, "Bu öneriyi gizle")),
-    el("p", { className: "not" }, "Claude'a yazdır, soruyu hazır yazılı açar, sen göndere basarsın. Claude'un verdiği kutuyu kopyalayıp buraya dön ve yapıştır."));
+      el("button", { className: "ana", onclick: e => hazirlat(h, e.currentTarget) }, "Haberi hazırla"),
+      el("button", { className: "ikinci", onclick: () => git("yeni") }, "Kendim yazacağım"),
+      el("button", { className: "tehlike", onclick: () => { gizle(h); git("tarama", true); } }, "Bu öneriyi gizle")),
+    el("p", { className: "not" }, "Metin, fotoğraf ve Instagram görseli hazırlanır. Hiçbir şey yayınlanmaz, önce sen okuyup onaylarsın."));
 }
 
 // ---- Liste ----
@@ -288,7 +277,7 @@ function metinCiz(b, baslik) {
 function baglantili(m) {
   return m.split(/(https?:\/\/[^\s)]+)/).map((p, i) => {
     if (i % 2 === 0) return p;
-    const ad = p.includes("instagram.com") ? "Instagram'da aç" : p.includes("manisaidealhaber.com") ? "Sitede aç" : p.includes("pixabay.com") ? "fotoğrafın kaynağı" : "bağlantı";
+    const ad = p.includes("instagram.com") ? "Instagram'da aç" : p.includes("manisaidealhaber.com") ? "Sitede aç" : p.includes("pixabay.com") ? "fotoğrafın kaynağı" : new URL(p).hostname.replace(/^www\./, "");
     return el("a", { href: p, target: "_blank", rel: "noopener noreferrer" }, ad);
   });
 }
@@ -312,7 +301,7 @@ async function izle(no, s) {
 function haberCiz(h) {
   const k = h.kayit || {}, d = [];
   const p = [];
-  if (h.durum === "surer") p.push(bekleme(h.kayit ? "İşlem sürüyor, genelde yarım dakikada biter." : "Site kaydı ve Instagram görseli hazırlanıyor, genelde yarım dakika sürer."));
+  if (h.durum === "surer") p.push(bekleme(h.kayit ? "İşlem sürüyor, genelde yarım dakikada biter." : h.bilgi.hazirla ? "Haber yazılıyor, sonra görseli hazırlanacak. Genelde 1-2 dakika sürer. Bu sayfadan çıkabilirsin." : "Site kaydı ve Instagram görseli hazırlanıyor, genelde yarım dakika sürer."));
   else if (h.mesaj) p.push(el("div", { className: "mesaj" + (h.hata ? " kotu" : "") }, ...baglantili(h.mesaj)));
   if (h.kayit && !k.silindi) { const i = el("img", { className: "onizleme", alt: "Instagram görseli önizlemesi" }); p.push(i); onizleme(i, h); }
   if (h.durum === "bekliyor") {
@@ -326,8 +315,9 @@ function haberCiz(h) {
     d.push(k.siteyayin
       ? el("button", { className: "ana", onclick: () => sor("Instagram'da paylaşılsın mı?", "Post hemen paylaşılır.", "Instagram'da paylaş", () => komut(h, "instagram")) }, "Instagram'da paylaş")
       : el("button", { className: "ana", onclick: () => sor("Sitede yayınlansın mı?", "Haber hemen yayına girer.", "Sitede yayınla", () => komut(h, "site")) }, "Sitede yayınla"));
-  } else if (h.durum === "hata") d.push(el("button", { className: "ana", onclick: () => form({ ...h.bilgi, baslik: h.baslik }) }, "Düzeltip yeniden gönder"));
-  ana.replaceChildren(...p, el("div", { className: "dugmeler" }, ...d), metinCiz(h.bilgi, h.baslik));
+  } else if (h.durum === "hata") d.push(el("button", { className: h.bilgi.hazirla ? "ana" : "ikinci", onclick: () => komut(h, "yeniden") }, "Yeniden dene"), !h.bilgi.hazirla && el("button", { className: "ana", onclick: () => form({ ...h.bilgi, baslik: h.baslik }) }, "Düzeltip yeniden gönder"),
+    el("button", { className: "tehlike", onclick: () => komut(h, "vazgeç") }, "Listeden kaldır"));
+  ana.replaceChildren(...p, el("div", { className: "dugmeler" }, ...d.filter(Boolean)), metinCiz(h.bilgi, h.baslik));
 }
 function yayinSor(h) {
   const m = el("input", { type: "checkbox" }), insta = h.kayit.buffer || h.kayit.eski;
@@ -366,15 +356,6 @@ function form(b = {}, no) {
     ara = el("input", { value: no ? "" : b.fotoara || "", placeholder: "Örnek: glass balcony" }), dosya = el("input", { type: "file", accept: "image/*" }),
     kategori = el("select", {}, ...KATEGORI.map(k => el("option", { value: k, selected: sade(k) === sade(b.kategori || "Gündem") }, k))),
     goster = el("div"), uyari = el("div"), d = el("button", { className: "ana", onclick: gonder }, no ? "Değişikliği kaydet" : "Hazırla");
-  const yapisan = el("textarea", { className: "kisa", id: "f0", placeholder: "Claude'un verdiği kutuyu buraya yapıştır" }), yNot = el("div");
-  yapisan.addEventListener("input", () => {
-    const h = yapisan.value.replace(/^\s*```\w*\n?|```\s*$/g, "").replace(/\r\n/g, "\n").replace(/\n\s*-{3,}\s*\n/, "\n---\n"), y = coz(h);
-    yNot.replaceChildren();
-    if (!y.metin || !y.baslik) { if (h.trim()) yNot.append(el("p", { className: "not" }, "Başlık ya da metin bulunamadı. Kutunun tamamını kopyaladığından emin ol.")); return; }
-    baslik.value = y.baslik; ozet.value = y.ozet || ""; metin.value = y.metin; etiket.value = y.etiketler || ""; sehir.value = y.sehir || ""; ara.value = y.fotoara || "";
-    const k = KATEGORI.find(x => sade(x) === sade(y.kategori)); if (k) kategori.value = k;
-    yapisan.value = ""; yNot.append(el("p", { className: "not" }, "Alanlar dolduruldu. Kontrol edip Hazırla'ya bas."));
-  });
   dosya.addEventListener("change", async () => {
     goster.replaceChildren(); fotoVeri = null;
     if (!dosya.files[0]) return;
@@ -395,7 +376,6 @@ function form(b = {}, no) {
       haberler = haberler.filter(h => h.no !== i); secili = null; git("haber/" + i, true);
     } catch (e) { uyari.replaceChildren(kotu("Gönderilemedi. " + e.message)); d.disabled = false; d.textContent = "Yeniden dene"; }
   }
-  if (!no) ana.append(el("div", {}, el("label", { htmlFor: "f0" }, "Hazır metin"), yapisan, yNot));
   ana.append(alan("f1", "Başlık", baslik, "60 karakteri geçmezse Instagram görselinde rahat okunur."), alan("f2", "Özet", ozet, "Instagram görselinde de çıkar. 160 karakteri geçme."),
     alan("f3", "Kategori", kategori), alan("f4", "Haber metni", metin, "Ara başlık için satırın başına ## koy."),
     alan("f5", no ? "Fotoğrafı değiştir" : "Fotoğraf", dosya, no ? "Seçmezsen eski fotoğraf kalır." : "Kişi, ziyaret ve maç haberlerinde kendi fotoğrafını ekle."), goster,
