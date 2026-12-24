@@ -42,7 +42,7 @@ async function istek(yol, { yontem = "GET", veri, ham } = {}) {
 }
 
 const sade = s => (s || "").toLocaleLowerCase("tr").replace(/ı/g, "i").normalize("NFKD").replace(/[^a-z0-9]/g, "");
-const KOMUT = ["yayinla", "yayinlamanset", "site", "instagram", "sil", "duzelt"];
+const KOMUT = ["gorsel", "yayinla", "yayinlamanset", "site", "instagram", "sil", "duzelt"];
 
 function coz(govde) {
   const [ust, ...kalan] = (govde || "").replace(/\r\n/g, "\n").split("\n---\n");
@@ -118,9 +118,15 @@ async function biriniAl(no) {
 async function onizleme(img, h) {
   const k = h.no + ":" + (h.surum || h.son || 0);
   try {
-    if (!resimler.has(k)) resimler.set(k, istek(`/contents/gorsel/${h.no}.jpg`, { ham: true }).then(b => URL.createObjectURL(b)));
+    if (!resimler.has(k)) resimler.set(k, istek(`/contents/gorsel/${h.no}.jpg`, { ham: true }).then(b => URL.createObjectURL(new Blob([b], { type: "image/jpeg" }))));
     img.src = await resimler.get(k);
-  } catch { resimler.delete(k); img.replaceWith(img.className ? "" : el("span", { className: "bosfoto" })); }
+  } catch (e) {
+    resimler.delete(k);
+    if (!img.className) return img.replaceWith(el("span", { className: "bosfoto" }));
+    const bekler = h.durum === "bekliyor" || h.durum === "yarim" && !h.kayit.instayayin;
+    img.replaceWith(e.kod !== 404 ? kotu("Görsel yüklenemedi. " + e.message) : !bekler ? "" : el("div", { className: "mesaj" }, "Bu haberin Instagram görseli henüz hazırlanmamış.",
+      el("div", { className: "dugmeler" }, el("button", { className: "ikinci", onclick: () => komut(h, "görsel") }, "Görseli hazırla"))));
+  }
 }
 
 const saat = t => new Date(t).toLocaleString("tr-TR", { day: "numeric", month: "long", hour: "2-digit", minute: "2-digit" });
