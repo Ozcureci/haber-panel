@@ -116,7 +116,7 @@ async function biriniAl(no) {
 }
 
 async function onizleme(img, h) {
-  const k = h.no + ":" + (h.surum || h.son || 0);
+  const k = h.no + ":" + (h.son || 0);
   try {
     if (!resimler.has(k)) resimler.set(k, istek(`/contents/gorsel/${h.no}.jpg`, { ham: true }).then(b => URL.createObjectURL(new Blob([b], { type: "image/jpeg" }))));
     img.src = await resimler.get(k);
