@@ -4,7 +4,7 @@ const SAHIP = "ozcureci", BOT = "github-actions[bot]";
 const KATEGORI = ["Gündem", "Spor", "Ekonomi", "Sağlık", "Siyaset", "Kültür", "Magazin", "Teknoloji", "Sürdürülebilirlik"];
 const $ = i => document.getElementById(i);
 const ana = $("ana");
-let anahtar = "", haberler = [], acik = null, zaman = 0, sira = 0;
+let tarama = null, anahtar = "", haberler = [], acik = null, zaman = 0, sira = 0;
 const resimler = new Map();
 
 const depo = {
@@ -37,6 +37,7 @@ async function istek(yol, { yontem = "GET", veri, ham } = {}) {
   if (y.status === 401) throw new Hata("Anahtar geçersiz ya da süresi dolmuş.", 401);
   if (y.status === 403 || y.status === 429) throw new Hata("GitHub izin vermedi. Anahtarın yetkisi eksik ya da çok sık istek gönderildi.", y.status);
   if (!y.ok) throw new Hata(`GitHub hata verdi (${y.status}).`, y.status);
+  if (ham === "json") return y.json();
   return ham ? y.blob() : y.status === 204 ? null : y.json();
 }
 
@@ -155,13 +156,105 @@ function giris(mesaj) {
     el("label", { htmlFor: "anahtar" }, "Anahtar"), a, el("div", { className: "dugmeler" }, d));
 }
 
+function sekme(hangi) {
+  const b = (ad, yol, s) => el("button", { className: s ? "secili" : "", "aria-current": s ? "page" : "false", onclick: () => git(yol) }, ad);
+  return el("nav", { className: "sekme", "aria-label": "Bölümler" }, b("Haberlerim", "", hangi === 0), b("Tarama", "tarama", hangi === 1));
+}
+
+// ---- Tarama ----
+const TUR = ["Hepsi", "Manisa", "Spor", "Türkiye"];
+let tur = "Hepsi";
+const gizli = () => { try { return JSON.parse(depo.al("gizli") || "[]"); } catch { return []; } };
+const guvenli = u => { try { return new URL(u).protocol === "https:" ? u : null; } catch { return null; } };
+async function taramaAc() {
+  acik = null;
+  const s = ekran("Tarama", { geri: false, yeni: true });
+  tarama ? taramaCiz() : ana.append(sekme(1), bekleme("Haberler yükleniyor"));
+  await taramaAl(s);
+}
+async function taramaAl(s) {
+  try { tarama = await istek("/contents/tarama/liste.json", { ham: "json" }); if (s === sira) taramaCiz(); }
+  catch (e) {
+    if (s !== sira) return;
+    if (e.kod === 401) return cik(e.message);
+    ana.replaceChildren(sekme(1), e.kod === 404 ? el("p", {}, "Henüz tarama yapılmamış.") : kotu(e.message), el("div", { className: "dugmeler" }, el("button", { className: "ana", onclick: simdiTara }, "Şimdi tara")));
+  }
+  if (s === sira) zaman = setTimeout(() => taramaAl(s), 120000);
+}
+async function simdiTara() {
+  const s = ++sira, eski = tarama?.zaman, bas = Date.now();
+  clearTimeout(zaman);
+  ana.replaceChildren(sekme(1), bekleme("Kaynaklar taranıyor, genelde yarım dakika sürer."));
+  try {
+    const kutu = (await istek("/issues?state=all&per_page=1&direction=asc"))[0];
+    if (!kutu) throw new Hata("Önce bir haber ekle, sonra buradan tarayabilirsin.");
+    await istek(`/issues/${kutu.number}/comments`, { yontem: "POST", veri: { body: "tara-simdi" } });
+  } catch (e) { if (s === sira) { taramaCiz(); ana.prepend(kotu("Tarama başlatılamadı. " + e.message)); } return; }
+  const bak = async () => {
+    if (s !== sira) return;
+    try { const y = await istek("/contents/tarama/liste.json", { ham: "json" }); if (s !== sira) return; if (y.zaman !== eski || Date.now() - bas > 90000 && new Date(y.zaman) > bas - 60000) { tarama = y; taramaCiz(); zaman = setTimeout(() => taramaAl(s), 120000); return; } }
+    catch { /* birazdan yeniden dene */ }
+    if (Date.now() - bas > 240000) { taramaCiz(); ana.prepend(kotu("Tarama uzun sürdü. Birazdan tekrar bak.")); return; }
+    zaman = setTimeout(bak, 5000);
+  };
+  zaman = setTimeout(bak, 12000);
+}
+function taramaCiz() {
+  if (!tarama) { ana.replaceChildren(sekme(1), el("div", { className: "dugmeler" }, el("button", { className: "ana", onclick: simdiTara }, "Şimdi tara"))); return; }
+  const g = new Set(gizli()), hepsi = (tarama.haberler || []).filter(h => h.kaynak?.length && !g.has(h.kaynak[0].url));
+  const l = hepsi.filter(h => tur === "Hepsi" || h.tur === tur);
+  const gun = new Date(tarama.zaman), bugun = gun.toDateString() === new Date().toDateString();
+  ana.replaceChildren(sekme(1),
+    el("div", { className: "ust" }, el("p", { className: "not" }, `Son tarama: ${bugun ? gun.toLocaleTimeString("tr-TR", { hour: "2-digit", minute: "2-digit" }) : saat(tarama.zaman)}`), el("button", { className: "ikinci dar", onclick: simdiTara }, "Şimdi tara")),
+    el("div", { className: "suz", role: "group", "aria-label": "Süz" }, ...TUR.map(t => el("button", { className: t === tur ? "secili" : "", "aria-pressed": String(t === tur), onclick: () => { tur = t; taramaCiz(); } }, `${t} ${t === "Hepsi" ? hepsi.length : hepsi.filter(h => h.tur === t).length}`))),
+    tarama.kendihata && el("div", { className: "mesaj" }, "Kendi siten okunamadı. Sitede olan haberler de listede çıkabilir.") || "",
+    tarama.hatali?.length ? el("p", { className: "not" }, "Şu an ulaşılamayan kaynaklar: " + tarama.hatali.join(", ")) : "",
+    ...(l.length ? l.map(h => el("button", { className: "kart satir", onclick: () => { secili = h; git("oneri"); } },
+      el("span", { className: "saat" }, new Date(h.zaman).toLocaleTimeString("tr-TR", { hour: "2-digit", minute: "2-digit" })),
+      el("span", {}, el("h3", {}, h.baslik), el("p", {}, h.kaynak.length > 1 ? `${h.kaynak.length} kaynakta var` : h.kaynak[0].ad))))
+      : [el("p", {}, "Bu bölümde yeni haber yok.")]));
+}
+let secili = null;
+function claudeMetni(h) {
+  const temizB = h.baslik.replace(/[\s"]+/g, " ").trim();
+  return `Manisa İdeal Haber için şu haberi hazırla: "${temizB}"
+
+Kaynaklar:
+${h.kaynak.map(k => k.url).join("\n")}
+
+Kurallar: Kaynakları aç, isim, rakam ve tarihleri doğrula, doğrulayamadığını metne koyma ve bana söyle. Metni kendi cümlelerinle yaz, kaynaktan kopyalama. Başlık en fazla 60, özet en fazla 160 karakter olsun. Hashtag koyma. Olay bugüne ait değilse ya da günü belli değilse uyar.
+
+Önce haberi göster. Sonra altına kod kutusu içinde aynen şu biçimde ver, ben panele yapıştıracağım:
+Başlık: ...
+Kategori: ${h.tur === "Spor" ? "Spor" : "Gündem, Ekonomi, Sağlık, Kültür, Siyaset, Magazin, Teknoloji, Sürdürülebilirlik ya da Spor"}
+Özet: ...
+Etiketler: ...
+Şehir: Manisa (ülke geneliyse bu satırı yazma)
+Foto ara: 2-3 İngilizce kelime (kişi, ziyaret, tören, maç ya da belli bir yer haberiyse bu satırı yazma)
+---
+Haber metni (paragraflar arası boş satır, ara başlıklar ## ile)`;
+}
+function oneriAc() {
+  const h = secili;
+  if (!h) return git("tarama", true);
+  ekran("Haber önerisi"); acik = null;
+  ana.append(el("article", { className: "metin" }, el("h2", {}, h.baslik), el("p", { className: "ozet" }, `${h.tur}, ilk yayın ${saat(h.zaman)}`),
+    el("h3", {}, h.kaynak.length > 1 ? `${h.kaynak.length} kaynakta var` : "Tek kaynakta var"),
+    ...h.kaynak.filter(k => guvenli(k.url)).map(k => el("p", {}, el("a", { href: k.url, target: "_blank", rel: "noopener noreferrer" }, k.ad), el("br"), k.baslik))),
+    el("div", { className: "dugmeler" },
+      el("a", { className: "ana dugme", href: "https://claude.ai/new?q=" + encodeURIComponent(claudeMetni(h)), target: "_blank", rel: "noopener noreferrer" }, "Claude'a yazdır"),
+      el("button", { className: "ikinci", onclick: () => git("yeni") }, "Metni yapıştır ya da kendin yaz"),
+      el("button", { className: "tehlike", onclick: () => { depo.yaz("gizli", JSON.stringify([h.kaynak[0].url, ...gizli()].slice(0, 300))); git("tarama", true); } }, "Bu öneriyi gizle")),
+    el("p", { className: "not" }, "Claude'a yazdır, soruyu hazır yazılı açar, sen göndere basarsın. Claude'un verdiği kutuyu kopyalayıp buraya dön ve yapıştır."));
+}
+
 // ---- Liste ----
 async function liste(sessiz) {
   acik = null;
   const s = sessiz ? sira : ekran("Haberler", { geri: false, yeni: true });
-  if (!sessiz) haberler.length ? listeCiz() : ana.append(bekleme("Haberler yükleniyor"));
+  if (!sessiz) haberler.length ? listeCiz() : ana.append(sekme(0), bekleme("Haberler yükleniyor"));
   try { await hepsiniAl(); if (s === sira) listeCiz(); }
-  catch (e) { if (s !== sira) return; if (e.kod === 401) return cik(e.message); if (!sessiz) ana.replaceChildren(kotu(e.message), el("button", { className: "ikinci", onclick: () => liste() }, "Yeniden dene")); }
+  catch (e) { if (s !== sira) return; if (e.kod === 401) return cik(e.message); if (!sessiz) ana.replaceChildren(sekme(0), kotu(e.message), el("button", { className: "ikinci", onclick: () => liste() }, "Yeniden dene")); }
   if (s === sira) zaman = setTimeout(() => liste(true), haberler.some(h => h.durum === "surer") ? 6000 : 45000);
 }
 function listeCiz() {
@@ -173,7 +266,7 @@ function listeCiz() {
         el("p", {}, `${h.bilgi.kategori || "Kategori yok"}, ${saat(h.tarih)}`)));
   };
   const b = haberler.filter(h => ["surer", "bekliyor", "yarim", "hata"].includes(h.durum)), y = haberler.filter(h => h.durum === "yayinda");
-  ana.replaceChildren(
+  ana.replaceChildren(sekme(0),
     el("h2", { className: "bolum" }, "Onay bekleyenler"),
     ...(b.length ? b.map(kart) : [el("p", { className: "not" }, "Bekleyen haber yok. Yeni haber düğmesinden ekleyebilirsin.")]),
     ...(y.length ? [el("h2", { className: "bolum" }, "Yayınlananlar"), ...y.map(kart)] : []),
@@ -267,6 +360,15 @@ function form(b = {}, no) {
     ara = el("input", { value: no ? "" : b.fotoara || "", placeholder: "Örnek: glass balcony" }), dosya = el("input", { type: "file", accept: "image/*" }),
     kategori = el("select", {}, ...KATEGORI.map(k => el("option", { value: k, selected: sade(k) === sade(b.kategori || "Gündem") }, k))),
     goster = el("div"), uyari = el("div"), d = el("button", { className: "ana", onclick: gonder }, no ? "Değişikliği kaydet" : "Hazırla");
+  const yapisan = el("textarea", { className: "kisa", id: "f0", placeholder: "Claude'un verdiği kutuyu buraya yapıştır" }), yNot = el("div");
+  yapisan.addEventListener("input", () => {
+    const h = yapisan.value.replace(/^\s*```\w*\n?|```\s*$/g, "").replace(/\r\n/g, "\n").replace(/\n\s*-{3,}\s*\n/, "\n---\n"), y = coz(h);
+    yNot.replaceChildren();
+    if (!y.metin || !y.baslik) { if (h.trim()) yNot.append(el("p", { className: "not" }, "Başlık ya da metin bulunamadı. Kutunun tamamını kopyaladığından emin ol.")); return; }
+    baslik.value = y.baslik; ozet.value = y.ozet || ""; metin.value = y.metin; etiket.value = y.etiketler || ""; sehir.value = y.sehir || ""; ara.value = y.fotoara || "";
+    const k = KATEGORI.find(x => sade(x) === sade(y.kategori)); if (k) kategori.value = k;
+    yapisan.value = ""; yNot.append(el("p", { className: "not" }, "Alanlar dolduruldu. Kontrol edip Hazırla'ya bas."));
+  });
   dosya.addEventListener("change", async () => {
     goster.replaceChildren(); fotoVeri = null;
     if (!dosya.files[0]) return;
@@ -284,9 +386,10 @@ function form(b = {}, no) {
         foto ? `Foto: ${foto}` : tek(ara) && `Foto ara: ${tek(ara)}`, "---", metin.value.replace(/\n---(?=\n)/g, "\n").trim()].filter(Boolean).join("\n");
       if (no) await istek(`/issues/${no}/comments`, { yontem: "POST", veri: { body: "düzelt\n" + govde } });
       const i = no || (await istek("/issues", { yontem: "POST", veri: { title: tek(baslik), body: govde } })).number;
-      haberler = haberler.filter(h => h.no !== i); git("haber/" + i, true);
+      haberler = haberler.filter(h => h.no !== i); secili = null; git("haber/" + i, true);
     } catch (e) { uyari.replaceChildren(kotu("Gönderilemedi. " + e.message)); d.disabled = false; d.textContent = "Yeniden dene"; }
   }
+  if (!no) ana.append(el("div", {}, el("label", { htmlFor: "f0" }, "Hazır metin"), yapisan, yNot));
   ana.append(alan("f1", "Başlık", baslik, "60 karakteri geçmezse Instagram görselinde rahat okunur."), alan("f2", "Özet", ozet, "Instagram görselinde de çıkar. 160 karakteri geçme."),
     alan("f3", "Kategori", kategori), alan("f4", "Haber metni", metin, "Ara başlık için satırın başına ## koy."),
     alan("f5", no ? "Fotoğrafı değiştir" : "Fotoğraf", dosya, no ? "Seçmezsen eski fotoğraf kalır." : "Kişi, ziyaret ve maç haberlerinde kendi fotoğrafını ekle."), goster,
@@ -315,13 +418,15 @@ function yolla() {
   $("perde").hidden = true;
   if (!anahtar) return giris();
   const [yol, sorgu] = location.hash.slice(1).split("?"), [ad, no] = yol.split("/");
+  if (ad === "tarama") return taramaAc();
+  if (ad === "oneri") return oneriAc();
   if (ad === "haber" && +no) return haberAc(+no);
   if (ad === "yeni") { const p = new URLSearchParams(sorgu || ""); return form(p.get("body") ? { ...coz(p.get("body")), baslik: p.get("title") || "" } : {}); }
   if (ad === "duzelt" && +no) { const h = haberler.find(x => x.no === +no); return h ? form({ ...h.bilgi, baslik: h.baslik }, h.no) : git("haber/" + no, true); }
   liste();
 }
 $("yeni").onclick = () => git("yeni");
-$("geri").onclick = () => git("");
+$("geri").onclick = () => git(location.hash === "#oneri" ? "tarama" : location.hash === "#yeni" && secili ? "oneri" : "");
 addEventListener("hashchange", yolla);
 document.addEventListener("visibilitychange", () => { if (!document.hidden && anahtar && !location.hash.slice(1)) liste(true); });
 anahtar = depo.al("anahtar");

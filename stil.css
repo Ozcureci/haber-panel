@@ -50,3 +50,16 @@ textarea.kisa{min-height:84px}
 #sor{background:var(--kart);width:100%;max-width:620px;border-radius:14px 14px 0 0;padding:22px 18px calc(18px + env(safe-area-inset-bottom))}
 #sor h2{font-size:22px;margin-bottom:8px}#sor p{margin:0 0 16px}
 ol{padding-left:22px}li{margin-bottom:6px}
+.sekme{display:grid;grid-template-columns:1fr 1fr;gap:4px;background:var(--cizgi);border-radius:10px;padding:4px;margin-bottom:18px}
+.sekme button{background:none;min-height:44px;border-radius:7px}
+.sekme .secili{background:var(--kart)}
+.ust{display:flex;align-items:center;justify-content:space-between;gap:12px;margin-bottom:12px}
+.ust .not{margin:0}
+.suz+.not{margin:0 0 12px}
+.dar{width:auto;min-height:44px}
+.suz{display:flex;gap:8px;overflow-x:auto;padding:3px 3px 12px;margin:0 -3px}
+.suz button{flex:none;min-height:44px;padding:8px 14px;background:var(--kart);border-color:var(--cizgi);font-size:15px}
+.suz .secili{background:var(--lacivert);border-color:var(--lacivert);color:#fff}
+.satir .saat{flex:none;width:46px;font-weight:600;color:var(--kirmizi);font-variant-numeric:tabular-nums;padding-top:1px}
+.metin a{color:inherit;font-weight:600}
+.dugme{display:flex;align-items:center;justify-content:center;border-radius:8px;text-decoration:none;font-weight:600}
