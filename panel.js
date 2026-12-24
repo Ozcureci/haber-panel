@@ -42,7 +42,7 @@ async function istek(yol, { yontem = "GET", veri, ham } = {}) {
 }
 
 const sade = s => (s || "").toLocaleLowerCase("tr").replace(/ı/g, "i").normalize("NFKD").replace(/[^a-z0-9]/g, "");
-const KOMUT = ["gorsel", "yayinla", "yayinlamanset", "site", "instagram", "sil", "duzelt", "yeniden", "vazgec"];
+const KOMUT = ["fotoara", "fotosec", "gorsel", "yayinla", "yayinlamanset", "site", "instagram", "sil", "duzelt", "yeniden", "vazgec"];
 
 function coz(govde) {
   const [ust, ...kalan] = (govde || "").replace(/\r\n/g, "\n").split("\n---\n");
@@ -125,7 +125,7 @@ async function onizleme(img, h) {
     if (!img.className) return img.replaceWith(el("span", { className: "bosfoto" }));
     const bekler = h.durum === "bekliyor" || h.durum === "yarim" && !h.kayit.instayayin;
     img.replaceWith(e.kod !== 404 ? kotu("Görsel yüklenemedi. " + e.message) : !bekler ? "" : !h.kayit.buffer && !h.kayit.eski ? el("div", { className: "mesaj" }, "Instagram görseli için fotoğraf gerekiyor.",
-      el("div", { className: "dugmeler" }, el("button", { className: "ikinci", onclick: () => git("duzelt/" + h.no) }, "Fotoğraf ekle"))) : el("div", { className: "mesaj" }, "Bu haberin Instagram görseli henüz hazırlanmamış.",
+      el("div", { className: "dugmeler" }, el("button", { className: "ikinci", onclick: () => git("foto/" + h.no) }, "Fotoğraf seç"))) : el("div", { className: "mesaj" }, "Bu haberin Instagram görseli henüz hazırlanmamış.",
       el("div", { className: "dugmeler" }, el("button", { className: "ikinci", onclick: () => komut(h, "görsel") }, "Görseli hazırla"))));
   }
 }
@@ -310,7 +310,9 @@ function haberCiz(h) {
       el("div", { className: "ikili" },
         el("button", { className: "ikinci", onclick: () => sor("Yalnızca sitede yayınlansın mı?", "Instagram taslağı bekler, sonra paylaşabilirsin.", "Sitede yayınla", () => komut(h, "site")) }, "Sadece site"),
         el("button", { className: "ikinci", onclick: () => sor("Yalnızca Instagram'da paylaşılsın mı?", "Post hemen paylaşılır. Haber sitede yayına girmez.", "Instagram'da paylaş", () => komut(h, "instagram")) }, "Sadece Instagram")),
-      el("button", { className: "ikinci", onclick: () => git("duzelt/" + h.no) }, "Düzelt"),
+      el("div", { className: "ikili" },
+        el("button", { className: "ikinci", onclick: () => git("foto/" + h.no) }, "Fotoğraf seç"),
+        el("button", { className: "ikinci", onclick: () => git("duzelt/" + h.no) }, "Düzelt")),
       el("button", { className: "tehlike", onclick: () => sor("Haber silinsin mi?", "Siteden ve Instagram taslaklarından kalıcı olarak silinir.", "Sil", () => komut(h, "sil")) }, "Sil"));
   } else if (h.durum === "yarim") {
     d.push(k.siteyayin
@@ -319,6 +321,45 @@ function haberCiz(h) {
   } else if (h.durum === "hata") d.push(el("button", { className: h.bilgi.hazirla ? "ana" : "ikinci", onclick: () => komut(h, "yeniden") }, "Yeniden dene"), !h.bilgi.hazirla && el("button", { className: "ana", onclick: () => form({ ...h.bilgi, baslik: h.baslik }) }, "Düzeltip yeniden gönder"),
     el("button", { className: "tehlike", onclick: () => komut(h, "vazgeç") }, "Listeden kaldır"));
   ana.replaceChildren(...p, el("div", { className: "dugmeler" }, ...d.filter(Boolean)), metinCiz(h.bilgi, h.baslik));
+}
+// ---- Arsivden fotograf secme ----
+async function fotoAc(no) {
+  acik = null;
+  const s = ekran("Fotoğraf seç"), h = haberler.find(x => x.no === no) || await biriniAl(no).catch(() => null);
+  if (s !== sira) return;
+  if (!h || h.durum !== "bekliyor") return git("haber/" + no, true);
+  const ara = el("input", { id: "fara", placeholder: "Örnek: hastane, zeytin", maxLength: 80, enterKeyHint: "search" }), izgara = el("div"), d = el("button", { className: "ikinci dar", onclick: bul }, "Ara");
+  ara.addEventListener("keydown", e => e.key === "Enter" && bul());
+  ana.append(el("label", { htmlFor: "fara" }, "Arşivde ara"), el("div", { className: "arama" }, ara, d), izgara,
+    el("div", { className: "dugmeler" }, el("button", { className: "ikinci", onclick: () => git("duzelt/" + no) }, "Kendi fotoğrafımı ekle")));
+  await ciz();
+  async function ciz() {
+    izgara.replaceChildren(bekleme("Fotoğraflar yükleniyor"));
+    try {
+      const y = await istek(`/contents/gorsel/${no}-foto.json`, { ham: "json" });
+      if (s !== sira) return;
+      ara.value = y.ara;
+      izgara.replaceChildren(el("p", { className: "not" }, "Birine dokun, görsel onunla yeniden hazırlanır."), el("div", { className: "izgara" }, ...y.liste.map((f, i) => el("button", {
+        "aria-label": `${i + 1}. fotoğraf, ${f.kisi}`, onclick: () => { addEventListener("hashchange", () => komut(h, "foto seç\n" + f.id), { once: true }); git("haber/" + no); },
+      }, el("img", { alt: "", src: URL.createObjectURL(new Blob([Uint8Array.from(atob(f.resim), c => c.charCodeAt(0))], { type: "image/jpeg" })) })))));
+    } catch (e) { if (s === sira) izgara.replaceChildren(e.kod === 404 ? el("p", { className: "not" }, "Konuyu bir iki kelimeyle yaz, arşivden fotoğraflar gelsin.") : kotu(e.message)); }
+  }
+  async function bul() {
+    const k = ara.value.replace(/\s+/g, " ").trim();
+    if (!k || d.disabled) return ara.focus();
+    d.disabled = true; ara.blur(); izgara.replaceChildren(bekleme("Aranıyor, yaklaşık yarım dakika sürer."));
+    try {
+      await istek(`/issues/${no}/comments`, { yontem: "POST", veri: { body: "foto ara\n" + k } });
+      for (let i = 0; i < 45; i++) {
+        await new Promise(r => setTimeout(r, 4000));
+        if (s !== sira) return;
+        const y = await biriniAl(no).catch(() => null);
+        if (s !== sira) return;
+        if (y && y.durum !== "surer") { if (y.hata) izgara.replaceChildren(kotu(y.mesaj)); else await ciz(); ara.value = k; d.disabled = false; return; }
+      }
+      throw new Hata("Arama uzun sürdü. Birazdan yeniden dene.");
+    } catch (e) { if (s === sira) { izgara.replaceChildren(kotu(e.message)); d.disabled = false; } }
+  }
 }
 function yayinSor(h) {
   const m = el("input", { type: "checkbox" }), insta = h.kayit.buffer || h.kayit.eski;
@@ -408,12 +449,13 @@ function yolla() {
   if (ad === "tarama") return taramaAc();
   if (ad === "oneri") return oneriAc();
   if (ad === "haber" && +no) return haberAc(+no);
+  if (ad === "foto" && +no) return fotoAc(+no);
   if (ad === "yeni") { const p = new URLSearchParams(sorgu || ""); return form(p.get("body") ? { ...coz(p.get("body")), baslik: p.get("title") || "" } : {}); }
   if (ad === "duzelt" && +no) { const h = haberler.find(x => x.no === +no); return h ? form({ ...h.bilgi, baslik: h.baslik }, h.no) : git("haber/" + no, true); }
   liste();
 }
 $("yeni").onclick = () => git("yeni");
-$("geri").onclick = () => git(location.hash === "#oneri" ? "tarama" : location.hash === "#yeni" && secili ? "oneri" : "");
+$("geri").onclick = () => git(/^#(foto|duzelt)\//.test(location.hash) ? "haber/" + location.hash.split("/")[1] : location.hash === "#oneri" ? "tarama" : location.hash === "#yeni" && secili ? "oneri" : "");
 addEventListener("hashchange", yolla);
 document.addEventListener("visibilitychange", () => { if (!document.hidden && anahtar && !location.hash.slice(1)) liste(true); });
 anahtar = depo.al("anahtar");

@@ -63,3 +63,7 @@ ol{padding-left:22px}li{margin-bottom:6px}
 .satir .saat{flex:none;width:46px;font-weight:600;color:var(--kirmizi);font-variant-numeric:tabular-nums;padding-top:1px}
 .metin a{color:inherit;font-weight:600}
 .dugme{display:flex;align-items:center;justify-content:center;border-radius:8px;text-decoration:none;font-weight:600}
+.arama{display:flex;gap:8px;margin-bottom:12px}
+.izgara{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-top:10px}
+.izgara button{padding:0;overflow:hidden;background:var(--cizgi);border-color:var(--cizgi);min-height:0}
+.izgara img{display:block;width:100%;aspect-ratio:400/238;object-fit:cover}
