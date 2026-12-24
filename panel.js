@@ -124,7 +124,8 @@ async function onizleme(img, h) {
     resimler.delete(k);
     if (!img.className) return img.replaceWith(el("span", { className: "bosfoto" }));
     const bekler = h.durum === "bekliyor" || h.durum === "yarim" && !h.kayit.instayayin;
-    img.replaceWith(e.kod !== 404 ? kotu("Görsel yüklenemedi. " + e.message) : !bekler ? "" : el("div", { className: "mesaj" }, "Bu haberin Instagram görseli henüz hazırlanmamış.",
+    img.replaceWith(e.kod !== 404 ? kotu("Görsel yüklenemedi. " + e.message) : !bekler ? "" : !h.kayit.buffer && !h.kayit.eski ? el("div", { className: "mesaj" }, "Instagram görseli için fotoğraf gerekiyor.",
+      el("div", { className: "dugmeler" }, el("button", { className: "ikinci", onclick: () => git("duzelt/" + h.no) }, "Fotoğraf ekle"))) : el("div", { className: "mesaj" }, "Bu haberin Instagram görseli henüz hazırlanmamış.",
       el("div", { className: "dugmeler" }, el("button", { className: "ikinci", onclick: () => komut(h, "görsel") }, "Görseli hazırla"))));
   }
 }
