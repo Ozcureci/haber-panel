@@ -42,7 +42,7 @@ async function istek(yol, { yontem = "GET", veri, ham } = {}) {
 }
 
 const sade = s => (s || "").toLocaleLowerCase("tr").replace(/ı/g, "i").normalize("NFKD").replace(/[^a-z0-9]/g, "");
-const KOMUT = ["fotoara", "fotosec", "gorsel", "yayinla", "yayinlamanset", "site", "instagram", "sil", "duzelt", "yeniden", "vazgec"];
+const KOMUT = ["videohazirla", "videopaylas", "fotoara", "fotosec", "gorsel", "yayinla", "yayinlamanset", "site", "instagram", "sil", "duzelt", "yeniden", "vazgec"];
 
 function coz(govde) {
   const [ust, ...kalan] = (govde || "").replace(/\r\n/g, "\n").split("\n---\n");
@@ -71,7 +71,7 @@ function hazirla(is, yorumlar) {
       h.bekleyen = null;
     } else if (y.user.login.toLowerCase() === SAHIP) {
       const [ilk, ...k] = m.trim().split("\n");
-      if (KOMUT.includes(sade(ilk))) { h.surer = true; h.bekleyen = sade(ilk) === "duzelt" ? k.join("\n") : null; }
+      if (KOMUT.includes(sade(ilk))) { h.surer = true; h.isVideo = sade(ilk) === "videohazirla"; h.bekleyen = sade(ilk) === "duzelt" ? k.join("\n") : null; }
     }
   }
   h.bilgi = { ...coz(h.govde), ...coz(icerik) };
@@ -302,7 +302,7 @@ async function izle(no, s) {
 function haberCiz(h) {
   const k = h.kayit || {}, d = [];
   const p = [];
-  if (h.durum === "surer") p.push(bekleme(h.kayit ? "İşlem sürüyor, genelde yarım dakikada biter." : h.bilgi.hazirla ? "Haber yazılıyor, sonra görseli hazırlanacak. Genelde 1-2 dakika sürer. Bu sayfadan çıkabilirsin." : "Site kaydı ve Instagram görseli hazırlanıyor, genelde yarım dakika sürer."));
+  if (h.durum === "surer") p.push(bekleme(h.kayit ? h.isVideo ? "Video hazırlanıyor, genelde 2-3 dakika sürer. Bu sayfadan çıkabilirsin." : "İşlem sürüyor, genelde yarım dakikada biter." : h.bilgi.hazirla ? "Haber yazılıyor, sonra görseli hazırlanacak. Genelde 1-2 dakika sürer. Bu sayfadan çıkabilirsin." : "Site kaydı ve Instagram görseli hazırlanıyor, genelde yarım dakika sürer."));
   else if (h.mesaj) p.push(el("div", { className: "mesaj" + (h.hata ? " kotu" : "") }, ...baglantili(h.mesaj)));
   if (h.kayit && !k.silindi) { const i = el("img", { className: "onizleme", alt: "Instagram görseli önizlemesi" }); p.push(i); onizleme(i, h); }
   if (h.durum === "bekliyor") {
@@ -320,7 +320,81 @@ function haberCiz(h) {
       : el("button", { className: "ana", onclick: () => sor("Sitede yayınlansın mı?", "Haber hemen yayına girer.", "Sitede yayınla", () => komut(h, "site")) }, "Sitede yayınla"));
   } else if (h.durum === "hata") d.push(el("button", { className: h.bilgi.hazirla ? "ana" : "ikinci", onclick: () => komut(h, "yeniden") }, "Yeniden dene"), !h.bilgi.hazirla && el("button", { className: "ana", onclick: () => form({ ...h.bilgi, baslik: h.baslik }) }, "Düzeltip yeniden gönder"),
     el("button", { className: "tehlike", onclick: () => komut(h, "vazgeç") }, "Listeden kaldır"));
-  ana.replaceChildren(...p, el("div", { className: "dugmeler" }, ...d.filter(Boolean)), metinCiz(h.bilgi, h.baslik));
+  const v = h.kayit && !["surer", "silindi", "hata"].includes(h.durum) && videoBlok(h);
+  ana.replaceChildren(...p, el("div", { className: "dugmeler" }, ...d.filter(Boolean)), v || "", metinCiz(h.bilgi, h.baslik));
+}
+// ---- Reels videosu ----
+const SESLER = [["Kore", "Kadın 1"], ["Aoede", "Kadın 2"], ["Sulafat", "Kadın 3"], ["Charon", "Erkek 1"], ["Iapetus", "Erkek 2"], ["Orus", "Erkek 3"]];
+const medya = new Map();
+const medyaAl = (yol, tip) => {
+  if (!medya.has(yol)) medya.set(yol, istek(yol, { ham: true }).then(b => URL.createObjectURL(new Blob([b], { type: tip }))).catch(e => { medya.delete(yol); throw e; }));
+  return medya.get(yol);
+};
+function videoBlok(h) {
+  const k = h.kayit, v = k.video, kutu = el("section", { className: "metin" }, el("h2", {}, "Reels videosu"));
+  if (!v) {
+    kutu.append(el("p", {}, "Haberden kısa bir dikey video hazırlanır. Sen onaylamadan paylaşılmaz."), el("button", { className: "ikinci", onclick: () => git("video/" + h.no) }, "Video hazırla"));
+    return kutu;
+  }
+  const yer = el("div"), d = el("button", { className: "ikinci", onclick: izle }, "Videoyu izle");
+  async function izle() {
+    d.disabled = true; d.textContent = "Video yükleniyor";
+    try {
+      const o = el("video", { controls: true, playsInline: true, autoplay: true, className: "video", src: await medyaAl(`/contents/${h.no}.mp4?ref=video&s=${v.surum}`, "video/mp4") });
+      yer.replaceChildren(o); d.remove();
+    } catch (e) { d.disabled = false; d.textContent = "Yeniden dene"; yer.replaceChildren(kotu(e.kod === 404 ? "Bu video artık saklanmıyor. Yeniden hazırlayabilirsin." : e.message)); }
+  }
+  kutu.append(el("p", { className: "ozet" }, `${v.tarz === "A" ? "Dev yazı" : "Tam ekran fotoğraf"}, ${v.sure} saniye, ${v.ses ? "seslendirme: " + v.ses : "seslendirme yok"}`), yer,
+    el("div", { className: "dugmeler" }, d,
+      !k.reelsyayin && k.reels && el("button", { className: "ana", onclick: () => sor("Video Instagram'da paylaşılsın mı?", "Reels olarak hemen paylaşılır. Önce videoyu sesli izlediğinden emin ol.", "Reels olarak paylaş", () => komut(h, "video paylaş")) }, "Reels olarak paylaş"),
+      !k.reelsyayin && el("button", { className: "ikinci", onclick: () => git("video/" + h.no) }, "Yeniden hazırla"),
+      k.reelsyayin && el("p", { className: "not" }, "Bu video Instagram'da paylaşıldı.")));
+  return kutu;
+}
+async function videoAc(no) {
+  acik = null;
+  const s = ekran("Video hazırla"), h = haberler.find(x => x.no === no) || await biriniAl(no).catch(() => null);
+  if (s !== sira) return;
+  if (!h || !h.kayit || h.durum === "surer" || h.kayit.silindi || h.kayit.reelsyayin) return git("haber/" + no, true);
+  let tarz = depo.al("tarz") || "B", ses = depo.al("ses"), calan = null;
+  if (!SESLER.some(x => x[0] === ses) && ses !== "yok") ses = "Kore";
+  const secilen = new Set();
+  const grup = (ad, liste, al, ver) => {
+    const k = el("div", { role: "radiogroup", "aria-label": ad }), ciz = () => k.replaceChildren(...liste.map(([deger, baslik, alt, ek]) => el("div", { className: "secenek" + (al() === deger ? " secili" : "") },
+      el("button", { role: "radio", "aria-checked": String(al() === deger), onclick: () => { ver(deger); ciz(); } }, el("strong", {}, baslik), alt && el("span", {}, alt)), ek)));
+    ciz(); return k;
+  };
+  const dinle = ad => el("button", { className: "dinle", "aria-label": "Örneği dinle", onclick: async e => {
+    const d = e.currentTarget;
+    if (calan) { calan.pause(); const ayni = calan.ad === ad; calan.d.textContent = "Dinle"; calan = null; if (ayni) return; }
+    d.textContent = "…";
+    try { const a = new Audio(await medyaAl(`/contents/ses/${ad}.mp3`, "audio/mpeg")); a.ad = ad; a.d = d; a.onended = () => { d.textContent = "Dinle"; if (calan === a) calan = null; }; calan = a; await a.play(); d.textContent = "Dur"; }
+    catch (x) { calan = null; d.textContent = x.kod === 404 ? "Yok" : "Dinle"; }
+  } }, "Dinle");
+  const foto = el("div"), git_ = el("button", { className: "ana", onclick: gonder }, "Videoyu hazırla");
+  ana.append(el("h2", { className: "bolum" }, "Tarz"),
+    grup("Tarz", [["B", "Tam ekran fotoğraf", "Yazılar altyazı gibi akar. Etkinlik, açılış ve insan haberlerine uyar."], ["A", "Dev yazı", "Hızlı ve renkli. Kural, zam ve rakam haberlerine uyar."]], () => tarz, x => { tarz = x; depo.yaz("tarz", x); fotoCiz(); }),
+    el("h2", { className: "bolum" }, "Seslendirme"),
+    grup("Seslendirme", [...SESLER.map(([a, b]) => [a, b, "", dinle(a)]), ["yok", "Seslendirme yok", "Yalnızca müzik"]], () => ses, x => { ses = x; depo.yaz("ses", x); }),
+    foto, el("div", { className: "dugmeler" }, git_), el("p", { className: "not" }, "Genelde 2-3 dakika sürer, sayfadan çıkabilirsin. Video paylaşılmaz, önce izleyip onaylarsın."));
+  let liste = [];
+  function fotoCiz() {
+    if (tarz !== "B" || !liste.length) return foto.replaceChildren();
+    foto.replaceChildren(el("h2", { className: "bolum" }, "Ek fotoğraf"), el("p", { className: "not" }, "Haberin fotoğrafı zaten kullanılır. Video daha hareketli olsun istersen 3 taneye kadar seç."),
+      el("div", { className: "izgara" }, ...liste.map((f, i) => { const d = el("button", { "aria-pressed": String(secilen.has(f.id)), "aria-label": `${i + 1}. fotoğraf`, className: secilen.has(f.id) ? "secili" : "", onclick: () => {
+        secilen.has(f.id) ? secilen.delete(f.id) : secilen.size < 3 && secilen.add(f.id); d.className = secilen.has(f.id) ? "secili" : ""; d.setAttribute("aria-pressed", String(secilen.has(f.id))); } }, el("img", { alt: "", src: f.adres })); return d; })));
+  }
+  async function gonder() {
+    calan?.pause();
+    addEventListener("hashchange", () => komut(h, ["video hazırla", "Tarz: " + tarz, ses !== "yok" && "Ses: " + ses, tarz === "B" && secilen.size && "Fotolar: " + [...secilen].join(",")].filter(Boolean).join("\n")), { once: true });
+    git("haber/" + no);
+  }
+  try {
+    const y = await istek(`/contents/gorsel/${no}-foto.json`, { ham: "json" });
+    if (s !== sira) return;
+    liste = y.liste.map(f => ({ id: f.id, adres: URL.createObjectURL(new Blob([Uint8Array.from(atob(f.resim), c => c.charCodeAt(0))], { type: "image/jpeg" })) }));
+    fotoCiz();
+  } catch { /* secenek yoksa yalnizca haberin fotografi kullanilir */ }
 }
 // ---- Arsivden fotograf secme ----
 async function fotoAc(no) {
@@ -367,7 +441,7 @@ function yayinSor(h) {
     "Yayınla", () => komut(h, m.checked ? "yayınla manşet" : "yayınla"), el("label", { className: "kutu" }, m, "Sitede manşete de koy"));
 }
 async function komut(h, metin) {
-  h.surer = true; h.durum = "surer"; haberCiz(h);
+  h.surer = true; h.durum = "surer"; h.isVideo = metin.startsWith("video hazırla"); haberCiz(h);
   const s = ++sira; clearTimeout(zaman);
   try { await istek(`/issues/${h.no}/comments`, { yontem: "POST", veri: { body: metin } }); zaman = setTimeout(() => izle(h.no, s), 5000); }
   catch (e) { await biriniAl(h.no).then(haberCiz, () => {}); ana.prepend(kotu("Komut gönderilemedi. " + e.message)); }
@@ -450,12 +524,13 @@ function yolla() {
   if (ad === "oneri") return oneriAc();
   if (ad === "haber" && +no) return haberAc(+no);
   if (ad === "foto" && +no) return fotoAc(+no);
+  if (ad === "video" && +no) return videoAc(+no);
   if (ad === "yeni") { const p = new URLSearchParams(sorgu || ""); return form(p.get("body") ? { ...coz(p.get("body")), baslik: p.get("title") || "" } : {}); }
   if (ad === "duzelt" && +no) { const h = haberler.find(x => x.no === +no); return h ? form({ ...h.bilgi, baslik: h.baslik }, h.no) : git("haber/" + no, true); }
   liste();
 }
 $("yeni").onclick = () => git("yeni");
-$("geri").onclick = () => git(/^#(foto|duzelt)\//.test(location.hash) ? "haber/" + location.hash.split("/")[1] : location.hash === "#oneri" ? "tarama" : location.hash === "#yeni" && secili ? "oneri" : "");
+$("geri").onclick = () => git(/^#(foto|duzelt|video)\//.test(location.hash) ? "haber/" + location.hash.split("/")[1] : location.hash === "#oneri" ? "tarama" : location.hash === "#yeni" && secili ? "oneri" : "");
 addEventListener("hashchange", yolla);
 document.addEventListener("visibilitychange", () => { if (!document.hidden && anahtar && !location.hash.slice(1)) liste(true); });
 anahtar = depo.al("anahtar");

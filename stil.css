@@ -67,3 +67,11 @@ ol{padding-left:22px}li{margin-bottom:6px}
 .izgara{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-top:10px}
 .izgara button{padding:0;overflow:hidden;background:var(--cizgi);border-color:var(--cizgi);min-height:0}
 .izgara img{display:block;width:100%;aspect-ratio:400/238;object-fit:cover}
+.izgara .secili{border-color:var(--kirmizi);box-shadow:0 0 0 3px var(--kirmizi)}
+.secenek{display:flex;align-items:stretch;gap:8px;background:var(--kart);border:1px solid var(--cizgi);border-radius:10px;margin-bottom:8px;padding:4px}
+.secenek.secili{border-color:var(--kirmizi);box-shadow:inset 0 0 0 1px var(--kirmizi)}
+.secenek button{background:none;flex:1;text-align:left;font-weight:400}
+.secenek strong{display:block}
+.secenek span{display:block;color:var(--soluk);font-size:14px;line-height:1.35;margin-top:3px}
+.secenek .dinle{flex:none;min-width:78px;text-align:center;font-weight:600;border-left:1px solid var(--cizgi);border-radius:0}
+.video{display:block;width:100%;max-width:340px;margin:0 auto 14px;border-radius:8px;background:#000;aspect-ratio:9/16}
