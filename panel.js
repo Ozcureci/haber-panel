@@ -285,6 +285,7 @@ function listeCiz() {
     el("h2", { className: "bolum" }, "Onay bekleyenler"),
     ...(b.length ? b.map(kart) : [el("p", { className: "not" }, "Bekleyen haber yok. Yeni haber düğmesinden ekleyebilirsin.")]),
     ...(y.length ? [el("h2", { className: "bolum" }, "Yayınlananlar"), ...y.map(kart)] : []),
+    el("div", { className: "dugmeler" }, el("button", { className: "ikinci", onclick: () => git("hikaye") }, "Hikâye videoları")),
     el("button", { className: "tehlike", onclick: () => sor("Bu telefondan çıkılsın mı?", "Anahtar bu telefondan silinir. Tekrar girmek için yeniden yapıştırman gerekir.", "Çıkış yap", () => cik()) }, "Çıkış yap"));
 }
 
@@ -518,6 +519,25 @@ function form(b = {}, no) {
     uyari, el("div", { className: "dugmeler" }, d), el("p", { className: "not" }, "Hiçbir şey yayınlanmaz. Önce önizlemeyi görür, sonra onaylarsın."));
 }
 
+// ---- Hikaye videolari ----
+async function hikayeAc() {
+  ekran("Hikâye videoları"); acik = null;
+  const s = ++sira;
+  ana.append(bekleme("Videolar yükleniyor"));
+  try {
+    const l = (await istek("/contents/hikaye").catch(e => { if (e.kod === 404) return []; throw e; })).filter(x => x.name.endsWith(".mp4"));
+    const v = [];
+    for (const x of l) v.push([x.name, new Blob([await istek("/contents/hikaye/" + encodeURIComponent(x.name) + "?s=" + x.sha, { ham: "blob" })], { type: "video/mp4" })]);
+    if (s !== sira) return;
+    ana.replaceChildren(...(v.length ? v.flatMap(([ad, b]) => {
+      const url = URL.createObjectURL(b), dosya = new File([b], ad, { type: "video/mp4" });
+      const indir = el("a", { href: url, download: ad, className: "dugme" }, "Videoyu kaydet");
+      return [el("video", { controls: true, playsInline: true, preload: "metadata", className: "video", src: url + "#t=1.5" }),
+        el("div", { className: "dugmeler" }, navigator.canShare?.({ files: [dosya] }) ? el("button", { className: "ana", onclick: () => navigator.share({ files: [dosya] }).catch(() => {}) }, "Gönder ya da kaydet") : indir)];
+    }) : [el("p", {}, "Henüz hikâye videosu yok.")]));
+  } catch (e) { if (s === sira) ana.replaceChildren(kotu(e.message)); }
+}
+
 // ---- Onay penceresi ----
 function sor(baslik, metin, dugme, islem, ek) {
   const onceki = document.activeElement;
@@ -540,6 +560,7 @@ function yolla() {
   if (!anahtar) return giris();
   const [yol, sorgu] = location.hash.slice(1).split("?"), [ad, no] = yol.split("/");
   if (ad === "tarama") return taramaAc();
+  if (ad === "hikaye") return hikayeAc();
   if (ad === "oneri") return oneriAc();
   if (ad === "haber" && +no) return haberAc(+no);
   if (ad === "foto" && +no) return fotoAc(+no);
