@@ -302,7 +302,7 @@ async function izle(no, s) {
 function haberCiz(h) {
   const k = h.kayit || {}, d = [];
   const p = [];
-  if (h.durum === "surer") p.push(bekleme(h.kayit ? h.isVideo ? "Video hazırlanıyor, genelde 2-3 dakika sürer. Bu sayfadan çıkabilirsin." : "İşlem sürüyor, genelde yarım dakikada biter." : h.bilgi.hazirla ? "Haber yazılıyor, sonra görseli hazırlanacak. Genelde 1-2 dakika sürer. Bu sayfadan çıkabilirsin." : "Site kaydı ve Instagram görseli hazırlanıyor, genelde yarım dakika sürer."));
+  if (h.durum === "surer") p.push(bekleme(h.kayit ? h.isVideo ? "Video hazırlanıyor, genelde 3-5 dakika sürer. Bu sayfadan çıkabilirsin." : "İşlem sürüyor, genelde yarım dakikada biter." : h.bilgi.hazirla ? "Haber yazılıyor, sonra görseli hazırlanacak. Genelde 1-2 dakika sürer. Bu sayfadan çıkabilirsin." : "Site kaydı ve Instagram görseli hazırlanıyor, genelde yarım dakika sürer."));
   else if (h.mesaj) p.push(el("div", { className: "mesaj" + (h.hata ? " kotu" : "") }, ...baglantili(h.mesaj)));
   if (h.kayit && !k.silindi) { const i = el("img", { className: "onizleme", alt: "Instagram görseli önizlemesi" }); p.push(i); onizleme(i, h); }
   if (h.durum === "bekliyor") {
@@ -376,7 +376,7 @@ async function videoAc(no) {
     grup("Tarz", [["B", "Tam ekran fotoğraf", "Yazılar altyazı gibi akar. Etkinlik, açılış ve insan haberlerine uyar."], ["A", "Dev yazı", "Hızlı ve renkli. Kural, zam ve rakam haberlerine uyar."]], () => tarz, x => { tarz = x; depo.yaz("tarz", x); fotoCiz(); }),
     el("h2", { className: "bolum" }, "Seslendirme"),
     grup("Seslendirme", [...SESLER.map(([a, b]) => [a, b, "", dinle(a)]), ["yok", "Seslendirme yok", "Yalnızca müzik"]], () => ses, x => { ses = x; depo.yaz("ses", x); }),
-    foto, el("div", { className: "dugmeler" }, git_), el("p", { className: "not" }, "Genelde 2-3 dakika sürer, sayfadan çıkabilirsin. Video paylaşılmaz, önce izleyip onaylarsın."));
+    foto, el("div", { className: "dugmeler" }, git_), el("p", { className: "not" }, "Genelde 3-5 dakika sürer, sayfadan çıkabilirsin. Video paylaşılmaz, önce izleyip onaylarsın."));
   let liste = [];
   function fotoCiz() {
     if (tarz !== "B" || !liste.length) return foto.replaceChildren();
