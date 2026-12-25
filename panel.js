@@ -169,7 +169,7 @@ function sekme(hangi) {
 }
 
 // ---- Tarama ----
-const TUR = ["Hepsi", "Manisa", "Spor", "Türkiye"];
+const TUR = ["Hepsi", "Manisa", "Maç", "Spor", "Türkiye"];
 let tur = "Hepsi";
 const gizli = () => { try { return JSON.parse(depo.al("gizli") || "[]"); } catch { return []; } };
 const guvenli = u => { try { return new URL(u).protocol === "https:" ? u : null; } catch { return null; } };
