@@ -179,8 +179,27 @@ async function taramaAc() {
   tarama ? taramaCiz() : ana.append(sekme(1), bekleme("Haberler yükleniyor"));
   await taramaAl(s);
 }
+let tazeleme = 0;
+// Liste 40 dakikadan eskiyse arka planda yeniler; eldeki liste ekranda kalir.
+async function tazele(s) {
+  if (document.hidden || Date.now() - new Date(tarama.zaman) < 2400000 || Date.now() - tazeleme < 300000) return;
+  tazeleme = Date.now();
+  try {
+    const kutu = (await istek("/issues?state=all&per_page=1&direction=asc"))[0], eski = tarama.zaman;
+    if (!kutu) return;
+    await istek(`/issues/${kutu.number}/comments`, { yontem: "POST", veri: { body: "tara-simdi" } });
+    if (s === sira) taramaCiz();
+    for (let i = 0; i < 24; i++) {
+      await new Promise(r => setTimeout(r, i ? 5000 : 12000));
+      const y = await istek("/contents/tarama/liste.json", { ham: "json" }).catch(() => null);
+      if (y && y.zaman !== eski) { tarama = y; break; }
+    }
+  } catch { /* elle taranabilir */ }
+  if (s === sira) taramaCiz();
+}
+const yenileniyor = () => Date.now() - tazeleme < 135000 && Date.now() - new Date(tarama.zaman) >= 2400000;
 async function taramaAl(s) {
-  try { tarama = await istek("/contents/tarama/liste.json", { ham: "json" }); if (s === sira) taramaCiz(); }
+  try { tarama = await istek("/contents/tarama/liste.json", { ham: "json" }); if (s === sira) { taramaCiz(); tazele(s); } }
   catch (e) {
     if (s !== sira) return;
     if (e.kod === 401) return cik(e.message);
@@ -212,7 +231,7 @@ function taramaCiz() {
   const l = hepsi.filter(h => tur === "Hepsi" || h.tur === tur);
   const gun = new Date(tarama.zaman), bugun = gun.toDateString() === new Date().toDateString();
   ana.replaceChildren(sekme(1),
-    el("div", { className: "ust" }, el("p", { className: "not" }, `Son tarama: ${bugun ? gun.toLocaleTimeString("tr-TR", { hour: "2-digit", minute: "2-digit" }) : saat(tarama.zaman)}`), el("button", { className: "ikinci dar", onclick: simdiTara }, "Şimdi tara")),
+    el("div", { className: "ust" }, el("p", { className: "not" }, `Son tarama: ${bugun ? gun.toLocaleTimeString("tr-TR", { hour: "2-digit", minute: "2-digit" }) : saat(tarama.zaman)}${yenileniyor() ? ", yenileniyor" : ""}`), el("button", { className: "ikinci dar", onclick: simdiTara }, "Şimdi tara")),
     el("div", { className: "suz", role: "group", "aria-label": "Süz" }, ...TUR.map(t => el("button", { className: t === tur ? "secili" : "", "aria-pressed": String(t === tur), onclick: () => { tur = t; taramaCiz(); } }, `${t} ${t === "Hepsi" ? hepsi.length : hepsi.filter(h => h.tur === t).length}`))),
     tarama.kendihata && el("div", { className: "mesaj" }, "Kendi siten okunamadı. Sitede olan haberler de listede çıkabilir.") || "",
     tarama.hatali?.length ? el("p", { className: "not" }, "Şu an ulaşılamayan kaynaklar: " + tarama.hatali.join(", ")) : "",
@@ -302,7 +321,7 @@ async function izle(no, s) {
 function haberCiz(h) {
   const k = h.kayit || {}, d = [];
   const p = [];
-  if (h.durum === "surer") p.push(bekleme(h.kayit ? h.isVideo ? "Video hazırlanıyor, genelde 3-5 dakika sürer. Bu sayfadan çıkabilirsin." : "İşlem sürüyor, genelde yarım dakikada biter." : h.bilgi.hazirla ? "Haber yazılıyor, sonra görseli hazırlanacak. Genelde 1-2 dakika sürer. Bu sayfadan çıkabilirsin." : "Site kaydı ve Instagram görseli hazırlanıyor, genelde yarım dakika sürer."));
+  if (h.durum === "surer") p.push(bekleme(h.kayit ? h.isVideo ? "Video hazırlanıyor, genelde 2-3 dakika sürer. Bu sayfadan çıkabilirsin." : "İşlem sürüyor, genelde yarım dakikada biter." : h.bilgi.hazirla ? "Haber yazılıyor, sonra görseli hazırlanacak. Genelde 1-2 dakika sürer. Bu sayfadan çıkabilirsin." : "Site kaydı ve Instagram görseli hazırlanıyor, genelde yarım dakika sürer."));
   else if (h.mesaj) p.push(el("div", { className: "mesaj" + (h.hata ? " kotu" : "") }, ...baglantili(h.mesaj)));
   if (h.kayit && !k.silindi) { const i = el("img", { className: "onizleme", alt: "Instagram görseli önizlemesi" }); p.push(i); onizleme(i, h); }
   if (h.durum === "bekliyor") {
@@ -376,7 +395,7 @@ async function videoAc(no) {
     grup("Tarz", [["B", "Tam ekran fotoğraf", "Yazılar altyazı gibi akar. Etkinlik, açılış ve insan haberlerine uyar."], ["A", "Dev yazı", "Hızlı ve renkli. Kural, zam ve rakam haberlerine uyar."]], () => tarz, x => { tarz = x; depo.yaz("tarz", x); fotoCiz(); }),
     el("h2", { className: "bolum" }, "Seslendirme"),
     grup("Seslendirme", [...SESLER.map(([a, b]) => [a, b, "", dinle(a)]), ["yok", "Seslendirme yok", "Yalnızca müzik"]], () => ses, x => { ses = x; depo.yaz("ses", x); }),
-    foto, el("div", { className: "dugmeler" }, git_), el("p", { className: "not" }, "Genelde 3-5 dakika sürer, sayfadan çıkabilirsin. Video paylaşılmaz, önce izleyip onaylarsın."));
+    foto, el("div", { className: "dugmeler" }, git_), el("p", { className: "not" }, "Genelde 2-3 dakika sürer, sayfadan çıkabilirsin. Video paylaşılmaz, önce izleyip onaylarsın."));
   let liste = [];
   function fotoCiz() {
     if (tarz !== "B" || !liste.length) return foto.replaceChildren();
