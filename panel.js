@@ -169,7 +169,7 @@ function sekme(hangi) {
 }
 
 // ---- Tarama ----
-const TUR = ["Hepsi", "Manisa", "Maç", "Spor", "Türkiye"];
+const TUR = ["Hepsi", "Reels", "Manisa", "Maç", "Spor", "Türkiye"];
 let tur = "Hepsi";
 const gizli = () => { try { return JSON.parse(depo.al("gizli") || "[]"); } catch { return []; } };
 const guvenli = u => { try { return new URL(u).protocol === "https:" ? u : null; } catch { return null; } };
@@ -228,17 +228,19 @@ async function simdiTara() {
 function taramaCiz() {
   if (!tarama) { ana.replaceChildren(sekme(1), el("div", { className: "dugmeler" }, el("button", { className: "ana", onclick: simdiTara }, "Şimdi tara"))); return; }
   const g = new Set(gizli()), hepsi = (tarama.haberler || []).filter(h => h.kaynak?.length && !g.has(h.kaynak[0].url));
-  const l = hepsi.filter(h => tur === "Hepsi" || h.tur === tur);
+  const uyar = (h, t) => t === "Hepsi" || (t === "Reels" ? !!h.reels : h.tur === t), l = hepsi.filter(h => uyar(h, tur));
+  const kart = h => el("button", { className: "kart satir", onclick: () => { secili = h; git("oneri"); } },
+    el("span", { className: "saat" }, new Date(h.zaman).toLocaleTimeString("tr-TR", { hour: "2-digit", minute: "2-digit" })),
+    el("span", {}, h.reels ? el("span", { className: "rozet" }, "Reels: " + h.reels) : "", el("h3", {}, h.baslik), el("p", {}, h.kaynak.length > 1 ? `${h.kaynak.length} kaynakta var` : h.kaynak[0].ad)));
+  const ust = tur === "Hepsi" ? l.filter(h => h.reels).slice(0, 6) : [], alt = l.filter(h => !ust.includes(h));
   const gun = new Date(tarama.zaman), bugun = gun.toDateString() === new Date().toDateString();
   ana.replaceChildren(sekme(1),
     el("div", { className: "ust" }, el("p", { className: "not" }, `Son tarama: ${bugun ? gun.toLocaleTimeString("tr-TR", { hour: "2-digit", minute: "2-digit" }) : saat(tarama.zaman)}${yenileniyor() ? ", yenileniyor" : ""}`), el("button", { className: "ikinci dar", onclick: simdiTara }, "Şimdi tara")),
-    el("div", { className: "suz", role: "group", "aria-label": "Süz" }, ...TUR.map(t => el("button", { className: t === tur ? "secili" : "", "aria-pressed": String(t === tur), onclick: () => { tur = t; taramaCiz(); } }, `${t} ${t === "Hepsi" ? hepsi.length : hepsi.filter(h => h.tur === t).length}`))),
+    el("div", { className: "suz", role: "group", "aria-label": "Süz" }, ...TUR.map(t => el("button", { className: t === tur ? "secili" : "", "aria-pressed": String(t === tur), onclick: () => { tur = t; taramaCiz(); } }, `${t} ${hepsi.filter(h => uyar(h, t)).length}`))),
     tarama.kendihata && el("div", { className: "mesaj" }, "Kendi siten okunamadı. Sitede olan haberler de listede çıkabilir.") || "",
     tarama.hatali?.length ? el("p", { className: "not" }, "Şu an ulaşılamayan kaynaklar: " + tarama.hatali.join(", ")) : "",
-    ...(l.length ? l.map(h => el("button", { className: "kart satir", onclick: () => { secili = h; git("oneri"); } },
-      el("span", { className: "saat" }, new Date(h.zaman).toLocaleTimeString("tr-TR", { hour: "2-digit", minute: "2-digit" })),
-      el("span", {}, el("h3", {}, h.baslik), el("p", {}, h.kaynak.length > 1 ? `${h.kaynak.length} kaynakta var` : h.kaynak[0].ad))))
-      : [el("p", {}, "Bu bölümde yeni haber yok.")]));
+    ...(ust.length ? [el("h2", { className: "bolum" }, "Reels'e uygun"), ...ust.map(kart), alt.length ? el("h2", { className: "bolum" }, "Diğer haberler") : ""] : []),
+    ...alt.map(kart), l.length ? "" : el("p", {}, "Bu bölümde yeni haber yok."));
 }
 let secili = null;
 async function hazirlat(h, d) {
@@ -253,7 +255,7 @@ function oneriAc() {
   const h = secili;
   if (!h) return git("tarama", true);
   ekran("Haber önerisi"); acik = null;
-  ana.append(el("article", { className: "metin" }, el("h2", {}, h.baslik), el("p", { className: "ozet" }, `${h.tur}, ilk yayın ${saat(h.zaman)}`),
+  ana.append(el("article", { className: "metin" }, el("h2", {}, h.baslik), el("p", { className: "ozet" }, `${h.tur}, ilk yayın ${saat(h.zaman)}${h.reels ? ". Reels'e uygun: " + h.reels : ""}`),
     el("h3", {}, h.kaynak.length > 1 ? `${h.kaynak.length} kaynakta var` : "Tek kaynakta var"),
     ...h.kaynak.filter(k => guvenli(k.url)).map(k => el("p", {}, el("a", { href: k.url, target: "_blank", rel: "noopener noreferrer" }, k.ad), el("br"), k.baslik))),
     el("div", { className: "dugmeler" },

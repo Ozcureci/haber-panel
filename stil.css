@@ -75,3 +75,5 @@ ol{padding-left:22px}li{margin-bottom:6px}
 .secenek span{display:block;color:var(--soluk);font-size:14px;line-height:1.35;margin-top:3px}
 .secenek .dinle{flex:none;min-width:78px;text-align:center;font-weight:600;border-left:1px solid var(--cizgi);border-radius:0}
 .video{display:block;width:100%;max-width:340px;margin:0 auto 14px;border-radius:8px;background:#000;aspect-ratio:9/16}
+
+.rozet{display:inline-block;background:#c81238;color:#fff;border-radius:5px;padding:2px 8px;margin-bottom:5px;font-size:13px;font-weight:600}
